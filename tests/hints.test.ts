@@ -1,149 +1,64 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/server';
-import { createTestHarness } from './helpers.js';
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import {
+  createTestHarness,
+  expectMintHintContract,
+  mintHintReport,
+  textOf,
+} from '@chrischall/mcp-utils/test';
 import { stubClient, REFILLS, MESSAGES } from './stub-client.js';
 import type { RxLocalClient } from '../src/client.js';
-import { registerProfileTools } from '../src/tools/profile.js';
-import { registerAgeTools } from '../src/tools/age.js';
-import { registerNotificationTools } from '../src/tools/notifications.js';
-import { registerLegalTools } from '../src/tools/legal.js';
-import { registerPrescriptionTools } from '../src/tools/prescriptions.js';
-import { registerRefillTools } from '../src/tools/refills.js';
-import { registerMessageTools } from '../src/tools/messages.js';
-import { registerComposeTools } from '../src/tools/compose.js';
-import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
-import { briefLine } from '../src/tools/_hints.js';
+import { registerAll, servedTools as served } from './all-tools.js';
 
 /**
  * Context-group hints (`_meta.mint`, the mcp-host contract), read off the
- * served `tools/list` — what a host actually sees.
+ * served `tools/list` — what a host actually sees. The contract rules live in
+ * the mcp-utils test kit; this file keeps the decisions: the intent table, the
+ * canonical reads and the brief lines.
  */
-type Listed = {
-  name: string;
-  annotations?: { readOnlyHint?: boolean };
-  inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
-  _meta?: { mint?: Record<string, unknown> };
-};
-
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-
 function harness(client: RxLocalClient = stubClient()) {
-  return createTestHarness((server: McpServer) => {
-    registerProfileTools(server, client);
-    registerAgeTools(server, client);
-    registerNotificationTools(server, client);
-    registerLegalTools(server, client);
-    registerPrescriptionTools(server, client);
-    registerRefillTools(server, client);
-    registerMessageTools(server, client);
-    registerComposeTools(server, client);
-    registerHealthcheckTools(server, client);
-  });
-}
-
-async function served(): Promise<Listed[]> {
-  const h = await harness();
-  const { tools } = await h.client.listTools();
-  await h.close();
-  return tools as Listed[];
+  return createTestHarness((server: McpServer) => registerAll(server, client));
 }
 
 /** The intent every tool declares — this table is the assertion. */
-const EXPECTED_INTENT: Record<string, string> = {
-  rxlocal_profile: 'lookup',
-  rxlocal_age_gate: 'lookup',
-  rxlocal_notifications: 'lookup',
-  rxlocal_legal: 'lookup',
-  rxlocal_list_prescriptions: 'whats-due',
-  rxlocal_get_refill_options: 'lookup',
-  rxlocal_list_messages: 'whats-new',
-  rxlocal_request_refill: 'send',
-  rxlocal_send_message: 'send',
+const EXPECTED_BY_INTENT: Record<string, string[]> = {
+  lookup: [
+    'rxlocal_age_gate',
+    'rxlocal_get_refill_options',
+    'rxlocal_legal',
+    'rxlocal_notifications',
+    'rxlocal_profile',
+  ],
+  'whats-due': ['rxlocal_list_prescriptions'],
+  'whats-new': ['rxlocal_list_messages'],
+  send: ['rxlocal_request_refill', 'rxlocal_send_message'],
 };
 
 describe('_meta.mint on tools/list', () => {
-  it('names every served tool, so a new tool cannot skip the decision', async () => {
-    const names = (await served()).map((t) => t.name).filter((n) => n !== 'rxlocal_healthcheck');
-    expect(names.sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
-  });
-
-  it('every tool except the healthcheck carries domain health and its intent', async () => {
+  it('every tool but the healthcheck carries a valid health hint', async () => {
     const tools = await served();
     expect(tools.map((t) => t.name)).toContain('rxlocal_healthcheck');
-    for (const t of tools) {
-      if (t.name === 'rxlocal_healthcheck') {
-        expect(t._meta?.mint, t.name).toBeUndefined();
-        continue;
-      }
-      const m = t._meta?.mint;
-      expect(m, t.name).toBeDefined();
-      expect(m!.domain, t.name).toBe('health');
-      expect(m!.intent, t.name).toBe(EXPECTED_INTENT[t.name]);
-    }
+    expectMintHintContract(tools, { prefix: 'rxlocal', domain: 'health' });
+    expect(tools.find((t) => t.name === 'rxlocal_healthcheck')?._meta?.mint).toBeUndefined();
   });
 
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await served()) {
-      const m = t._meta?.mint;
-      if (!m) continue;
-      expect(Object.keys(m).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(m.domain);
-      expect(INTENTS, t.name).toContain(m.intent);
-      const props = t.inputSchema.properties ?? {};
-      if ('canonical' in m) {
-        expect(m.canonical, t.name).toBe(true);
-        expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-        expect(CANONICAL_INTENTS, t.name).toContain(m.intent);
-      }
-      if ('subject' in m) expect(props, t.name).toHaveProperty(m.subject as string);
-      if ('when' in m) {
-        const when = m.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start);
-        expect(props, t.name).toHaveProperty(when.end);
-      }
-      if ('aliases' in m) {
-        const aliases = m.aliases as string[];
-        expect(aliases.length, t.name).toBeGreaterThan(0);
-        expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of aliases) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-          expect(a, t.name).not.toMatch(/^rxlocal_/);
-        }
-      }
-    }
-  });
-
-  it('the confirm-gated writes carry their hint too (registerWrite takes no _meta)', async () => {
-    const tools = await served();
-    for (const name of ['rxlocal_request_refill', 'rxlocal_send_message']) {
-      const t = tools.find((x) => x.name === name)!;
-      expect(t.annotations?.readOnlyHint, name).toBe(false);
-      expect(t._meta?.mint, name).toMatchObject({ domain: 'health', intent: 'send' });
-      expect(t._meta!.mint, name).not.toHaveProperty('canonical');
-    }
+  it('declares the intent table, so a new tool cannot skip the decision', async () => {
+    const { byIntent } = mintHintReport(await served(), { prefix: 'rxlocal' });
+    const sorted = Object.fromEntries(Object.entries(byIntent).map(([k, v]) => [k, [...v].sort()]));
+    expect(sorted).toEqual(EXPECTED_BY_INTENT);
   });
 
   it('marks one canonical read per intent: prescriptions (whats-due), pharmacy messages (whats-new)', async () => {
-    const canonical = (await served())
-      .filter((t) => t._meta?.mint?.canonical === true)
-      .map((t) => [t.name, t._meta!.mint!.intent]);
-    expect(canonical.sort()).toEqual([
-      ['rxlocal_list_messages', 'whats-new'],
-      ['rxlocal_list_prescriptions', 'whats-due'],
+    expect(mintHintReport(await served(), { prefix: 'rxlocal' }).canonical.sort()).toEqual([
+      'rxlocal_list_messages',
+      'rxlocal_list_prescriptions',
     ]);
-    for (const intent of CANONICAL_INTENTS) {
-      expect(canonical.filter(([, i]) => i === intent).length, intent).toBeLessThanOrEqual(1);
-    }
   });
 
   it('every canonical read accepts view: brief and names no subject or range', async () => {
-    for (const t of (await served()).filter((x) => x._meta?.mint?.canonical === true)) {
-      expect(t.inputSchema.properties?.view?.enum, t.name).toContain('brief');
+    for (const t of (await served()).filter((x) => (x._meta?.mint as { canonical?: boolean } | undefined)?.canonical)) {
+      const props = (t.inputSchema as { properties?: Record<string, { enum?: unknown[] }> }).properties;
+      expect(props?.view?.enum, t.name).toContain('brief');
       // One account holder, no listable set of subjects; neither read takes a range.
       expect(t._meta!.mint, t.name).not.toHaveProperty('subject');
       expect(t._meta!.mint, t.name).not.toHaveProperty('when');
@@ -164,16 +79,12 @@ function expectBrief(lines: string[], count: number): string[] {
   return lines;
 }
 
-function textOf(res: { content?: unknown }): string {
-  return (res.content as { type: string; text: string }[])[0]!.text;
-}
-
 /**
  * The brief lines of a read, out of the fleet's untrusted-data envelope:
  * `{ untrusted_content, note, data: string[] }`, minified, note first —
  * drug names and sender names are text the pharmacy wrote.
  */
-function briefData(res: { content?: unknown }, who: RegExp): string[] {
+function briefData(res: CallToolResult, who: RegExp): string[] {
   const text = textOf(res);
   expect(text).not.toContain('\n');
   const env = JSON.parse(text) as Record<string, unknown>;
@@ -286,19 +197,5 @@ describe('view: brief on the canonical reads', () => {
     const text = textOf(await h.callTool('rxlocal_list_prescriptions', {}));
     await h.close();
     expect(JSON.parse(text)).toMatchObject({ untrusted_content: true, count: 3 });
-  });
-});
-
-describe('briefLine', () => {
-  it('cuts the line as a WHOLE to 120 chars, title first, never only the title', () => {
-    const line = briefLine('T'.repeat(200), '2026-11-04', 'S'.repeat(200));
-    expect(line.length).toBeLessThanOrEqual(120);
-    expect(line).toMatch(/^T+… — 2026-11-04 — S+…$/);
-  });
-
-  it('shortens only the title while the status fits', () => {
-    const line = briefLine('T'.repeat(200), undefined, 'can request a refill');
-    expect(line.length).toBe(120);
-    expect(line.endsWith(' — no date — can request a refill')).toBe(true);
   });
 });

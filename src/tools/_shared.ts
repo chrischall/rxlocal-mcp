@@ -10,19 +10,9 @@ import { toolAnnotations } from '@chrischall/mcp-utils';
  */
 export const READ = toolAnnotations({ readOnly: true, destructive: false, openWorld: true });
 
-/** A value as a plain object, or `{}` — never an array, never null. */
-export function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-/** A value as an array of plain objects, dropping anything that is not one. */
-export function asRecordArray(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (v): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v),
-  );
+/** `YYYY-MM-DD` of an ISO-ish date string, or `undefined`. */
+export function isoDay(value: unknown): string | undefined {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : undefined;
 }
 
 /**

@@ -10,8 +10,8 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { McpToolError, NonEmptyString, defineWrite, registerWrite } from '@chrischall/mcp-utils';
 import type { RxLocalClient } from '../client.js';
-import { WRITE, compactResult, sendOnce, writeDescription } from './_writes.js';
-import { healthMeta, withMeta } from './_hints.js';
+import { compactResult, sendOnce, writeDescription } from './_writes.js';
+import { healthMeta } from './_hints.js';
 
 /** The `CreatePatientMessage` body, as the SPA builds it (no attachment). */
 export function buildMessagePayload(input: {
@@ -30,15 +30,15 @@ export function buildMessagePayload(input: {
 
 export function registerComposeTools(server: McpServer, client: RxLocalClient): void {
   registerWrite(
-    withMeta(server, healthMeta('send', { aliases: ['message the pharmacy', 'ask the pharmacist'] })),
+    server,
     defineWrite({
       name: 'rxlocal_send_message',
+      _meta: healthMeta('send', { aliases: ['message the pharmacy', 'ask the pharmacist'] }),
       description: writeDescription(
         'Send a plain-text secure message to your RxLocal pharmacy (your primary pharmacy location). ' +
           'The pharmacy receives it and it cannot be unsent. Not for emergencies: the pharmacy may not ' +
           'read it promptly. No attachments. Check it afterwards with rxlocal_list_messages.',
       ),
-      annotations: WRITE,
       inputSchema: z.object({
         body: NonEmptyString.max(2000).describe('Message text (plain text).'),
       }),

@@ -1,21 +1,16 @@
 // Shared pieces of the confirm-gated write tools (refill requests, pharmacy
 // messages). Each tool is a `defineWrite` — `plan` validates and reads,
 // `execute` sends once — registered with `registerWrite`, so the
-// preview/confirmToken gate is the shared one.
+// preview/confirmToken gate is the shared one. Every write reaches the
+// pharmacy and has no undo here, so each keeps `registerWrite`'s default
+// annotations (destructive, open-world).
 
 import {
   CONFIRM_INJECTION_RULE,
   minifiedResult,
-  toolAnnotations,
   writeOrUnknown,
 } from '@chrischall/mcp-utils';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-
-/**
- * Every write here reaches the pharmacy, which sees it, and none has an undo
- * through this server: destructive, open-world.
- */
-export const WRITE = toolAnnotations({ readOnly: false, destructive: true, openWorld: true });
 
 /**
  * A write tool's description, with the injection rule appended (`registerWrite`
