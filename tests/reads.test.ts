@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { registerPrescriptionTools } from '../src/tools/prescriptions.js';
 import { registerRefillTools } from '../src/tools/refills.js';
 import { registerMessageTools, stripContactPii } from '../src/tools/messages.js';
-import { createTestHarness, parseToolResult } from './helpers.js';
+import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
 import { stubClient, REFILLS, OPTIONS } from './stub-client.js';
 import type { RxLocalClient } from '../src/client.js';
 

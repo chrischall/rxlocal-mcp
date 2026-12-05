@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { ApiError, WriteOutcomeUnknownError } from '@chrischall/mcp-utils';
 import { registerRefillTools, buildRefillRequest, readRefillResults } from '../src/tools/refills.js';
 import { registerComposeTools, buildMessagePayload } from '../src/tools/compose.js';
-import { createTestHarness, parseToolResult } from './helpers.js';
+import { callConfirmed, createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
 import { stubClient, OPTIONS, REFILLS } from './stub-client.js';
 import type { RxLocalClient } from '../src/client.js';
 
@@ -18,10 +18,7 @@ async function rig(overrides: Partial<Record<keyof RxLocalClient, unknown>> = {}
   });
   const call = (name: string, args: Json) => h.callTool(name, args);
   /** Phase 1, then phase 2 with the issued token. */
-  const confirmed = async (name: string, args: Json) => {
-    const preview = parseToolResult<{ confirmToken: string }>(await call(name, args));
-    return call(name, { ...args, confirmToken: preview.confirmToken });
-  };
+  const confirmed = (name: string, args: Json) => callConfirmed(h, name, args);
   return { call, confirmed, requestRefills: (overrides.requestRefills ?? requestRefills) as ReturnType<typeof vi.fn>,
     createMessage: (overrides.createMessage ?? createMessage) as ReturnType<typeof vi.fn> };
 }
