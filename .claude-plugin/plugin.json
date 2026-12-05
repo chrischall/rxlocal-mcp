@@ -4,7 +4,7 @@
   "version": "0.3.1",
   "description": "RxLocal (PioneerRx/RedSail) pharmacy patient-portal MCP for Claude — prescriptions, refill options, pharmacy messages, and confirm-gated refill requests and messages",
   "author": {
-    "name": "Chris Chall",
+    "name": "Chris Hall",
     "email": "chris.c.hall@gmail.com"
   },
   "homepage": "https://github.com/chrischall/rxlocal-mcp",

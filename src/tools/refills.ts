@@ -15,7 +15,10 @@ import {
   NonEmptyString,
   UNTRUSTED_CONTENT_RULE,
   UNTRUSTED_DESCRIPTION_SUFFIX,
+  asArray,
+  asRecord,
   defineWrite,
+  isRecord,
   registerWrite,
   resolveView,
   untrustedEnvelope,
@@ -27,16 +30,15 @@ import {
   CONVEYANCE,
   PICKUP_TIME,
   READ,
-  asRecord,
-  asRecordArray,
   enumName,
+  isoDay,
   tidy,
   type ConveyanceName,
   type PickupTimeName,
 } from './_shared.js';
 import { refillRows } from './prescriptions.js';
-import { healthMeta, isoDay, withMeta } from './_hints.js';
-import { WRITE, compactResult, sendOnce, writeDescription } from './_writes.js';
+import { healthMeta } from './_hints.js';
+import { compactResult, sendOnce, writeDescription } from './_writes.js';
 
 const OPTION_VIEWS = ['compact', 'full', 'raw'] as const;
 
@@ -46,7 +48,7 @@ type OptionsData = NonNullable<ConveyanceOptionsResponse['data']>;
 
 /** The pharmacy's refill disclaimers, in display order. */
 export function projectDisclaimers(data: OptionsData): Record<string, unknown>[] {
-  return asRecordArray(data.refillDisclaimers)
+  return asArray(data.refillDisclaimers).filter(isRecord)
     .slice()
     .sort((a, b) => Number(a.displaySequence ?? 0) - Number(b.displaySequence ?? 0))
     .map((d) => tidy({ type: d.typeDescription, area: d.area, text: d.text }));
@@ -58,7 +60,7 @@ export function projectDisclaimers(data: OptionsData): Record<string, unknown>[]
  * out (they are only in `full`/`raw`).
  */
 export function projectOptions(data: OptionsData): Record<string, unknown> {
-  const loc = asRecord(data.location);
+  const loc = asRecord(data.location) ?? {};
   return tidy({
     pharmacy: tidy({
       name: loc.name,
@@ -71,7 +73,7 @@ export function projectOptions(data: OptionsData): Record<string, unknown> {
       timeZone: loc.timeZone,
     }),
     conveyanceOptions: (data.conveyanceOptions ?? []).map((v) => enumName(CONVEYANCE, v) ?? v),
-    pickupTimeOptions: asRecordArray(data.pickupTimeOptions)
+    pickupTimeOptions: asArray(data.pickupTimeOptions).filter(isRecord)
       .slice()
       .sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
       .map((o) => tidy({ value: enumName(PICKUP_TIME, o.timeOptionType) ?? o.timeOptionType, label: o.label })),
@@ -120,7 +122,7 @@ export function readRefillResults(
   if (!Array.isArray(res)) return undefined;
   const aligned = res.length === names.length;
   return res.map((item, i) => {
-    const r = asRecord(item);
+    const r = asRecord(item) ?? {};
     const requested = r.succeeded === true && r.number !== -1;
     return tidy({
       requested,
@@ -162,15 +164,16 @@ export function registerRefillTools(server: McpServer, client: RxLocalClient): v
       }
       const raw = await client.getConveyanceOptions(dei, ctx.groupOwnerID, ctx.rxLocalPatientID, ctx.userId);
       const v = resolveView(view, OPTION_VIEWS);
-      const payload = v === 'raw' ? raw : v === 'full' ? asRecord(raw.data) : projectOptions(raw.data ?? {});
+      const payload = v === 'raw' ? raw : v === 'full' ? (asRecord(raw.data) ?? {}) : projectOptions(raw.data ?? {});
       return untrustedResult(payload, { note: DISCLAIMER_NOTE });
     },
   );
 
   registerWrite(
-    withMeta(server, healthMeta('send', { aliases: ['refill', 'order a refill', 'renew my prescription'] })),
+    server,
     defineWrite({
       name: 'rxlocal_request_refill',
+      _meta: healthMeta('send', { aliases: ['refill', 'order a refill', 'renew my prescription'] }),
       description: writeDescription(
         'Request a refill (or, for a prescription that needs one, a prescriber renewal) of one or ' +
           'more of your prescriptions at your RxLocal pharmacy (rxIDs from rxlocal_list_prescriptions; ' +
@@ -179,7 +182,6 @@ export function registerRefillTools(server: McpServer, client: RxLocalClient): v
           'server cannot withdraw it. Confirm it afterwards with rxlocal_list_prescriptions ' +
           '(refillRequestStatus). All prescriptions in one request must be yours and at one pharmacy location.',
       ),
-      annotations: WRITE,
       inputSchema: z.object({
         rx_ids: z
           .array(NonEmptyString.max(64))
@@ -244,7 +246,7 @@ export function registerRefillTools(server: McpServer, client: RxLocalClient): v
             hint: `Offered: ${offered.map((v) => enumName(CONVEYANCE, v) ?? v).join(', ') || 'none'}.`,
           });
         }
-        const times = asRecordArray(data.pickupTimeOptions)
+        const times = asArray(data.pickupTimeOptions).filter(isRecord)
           .slice()
           .sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
         const timesOffered = times.map((t) => enumName(PICKUP_TIME, t.timeOptionType) ?? t.timeOptionType).join(', ');
@@ -314,7 +316,7 @@ export function registerRefillTools(server: McpServer, client: RxLocalClient): v
             }),
           ],
         };
-        const pharmacy = String(asRecord(data.location).name ?? chosen[0]!.pharmacyName ?? 'your pharmacy');
+        const pharmacy = String(asRecord(data.location)?.name ?? chosen[0]!.pharmacyName ?? 'your pharmacy');
         const names = chosen.map((r) => r.name);
         return {
           gate: {

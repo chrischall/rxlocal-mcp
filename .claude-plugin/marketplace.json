@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "chrischall",
   "owner": {
-    "name": "Chris Chall",
+    "name": "Chris Hall",
     "email": "chris.c.hall@gmail.com"
   },
   "metadata": {
@@ -17,7 +17,7 @@
       "description": "RxLocal (PioneerRx/RedSail) pharmacy patient-portal MCP for Claude — prescriptions, refill options, pharmacy messages, and confirm-gated refill requests and messages",
       "version": "0.3.1",
       "author": {
-        "name": "Chris Chall"
+        "name": "Chris Hall"
       },
       "homepage": "https://github.com/chrischall/rxlocal-mcp",
       "repository": "https://github.com/chrischall/rxlocal-mcp",

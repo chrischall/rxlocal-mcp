@@ -12,7 +12,7 @@
 // renewal re-runs this read rather than doing an OAuth refresh grant (which
 // would rotate RedSail's refresh token and risk signing the user out).
 
-import { parseBoolEnv } from '@chrischall/mcp-utils';
+import { decodeJwtClaim, parseBoolEnv } from '@chrischall/mcp-utils';
 import type { TabSession } from './bridge.js';
 import { classifyBridgeError, type FetchproxyBridgeDownError } from '@chrischall/mcp-utils/fetchproxy';
 
@@ -48,18 +48,6 @@ export function isBridgeDown(e: unknown): boolean {
 }
 export function isNoAuthConfigured(e: unknown): boolean {
   return e instanceof Error && e.message === NO_AUTH_CONFIGURED;
-}
-
-/** Decode a JWT's `exp` (seconds) without verifying. Returns undefined on any failure. */
-export function decodeJwtExpMs(jwt: string): number | undefined {
-  const parts = jwt.split('.');
-  if (parts.length !== 3) return undefined;
-  try {
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { exp?: number };
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -101,6 +89,11 @@ export async function resolveAuth(readSession: () => Promise<TabSession>): Promi
         'Reload your signed-in RxLocal tab, then retry.',
     );
   }
-  const expMs = decodeJwtExpMs(token);
-  return { token, sessionId: session.sessionId, source: 'fetchproxy', ...(expMs ? { expiresAt: new Date(expMs) } : {}) };
+  const exp = decodeJwtClaim(token, 'exp');
+  return {
+    token,
+    sessionId: session.sessionId,
+    source: 'fetchproxy',
+    ...(typeof exp === 'number' && exp > 0 ? { expiresAt: new Date(exp * 1000) } : {}),
+  };
 }

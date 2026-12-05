@@ -1,22 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WriteOutcomeUnknownError } from '@chrischall/mcp-utils';
 import { RxLocalClient, PORTAL_ID } from '../src/client.js';
-import { decodeJwtExpMs } from '../src/auth.js';
+import { fakeJwt } from '@chrischall/mcp-utils/test';
 
-function jwt(expSeconds: number): string {
-  const payload = Buffer.from(JSON.stringify({ exp: expSeconds })).toString('base64url');
-  return `h.${payload}.s`;
-}
-
-describe('decodeJwtExpMs', () => {
-  it('reads exp', () => {
-    const exp = Math.floor(Date.now() / 1000) + 300;
-    expect(decodeJwtExpMs(jwt(exp))).toBe(exp * 1000);
-  });
-  it('returns undefined for a malformed token', () => {
-    expect(decodeJwtExpMs('not-a-jwt')).toBeUndefined();
-  });
-});
+const jwt = (exp: number): string => fakeJwt({ exp });
 
 describe('RxLocalClient token cache', () => {
   let fetchMock: ReturnType<typeof vi.fn>;

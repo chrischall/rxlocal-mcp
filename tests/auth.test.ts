@@ -5,11 +5,10 @@ vi.mock('@chrischall/mcp-utils/fetchproxy', () => ({
   classifyBridgeError: (e: unknown) => ((e as { _down?: boolean })?._down ? 'bridge_down' : 'other'),
 }));
 
+import { fakeJwt } from '@chrischall/mcp-utils/test';
 import { resolveAuth, NO_AUTH_CONFIGURED, isNoAuthConfigured, isBridgeDown, BRIDGE_DOWN_PREFIX } from '../src/auth.js';
 
-function jwt(expSeconds: number): string {
-  return `h.${Buffer.from(JSON.stringify({ exp: expSeconds })).toString('base64url')}.s`;
-}
+const jwt = (exp: number): string => fakeJwt({ exp });
 
 afterEach(() => {
   readMock.mockReset();
@@ -24,6 +23,15 @@ describe('resolveAuth', () => {
     expect(r.source).toBe('fetchproxy');
     expect(r.expiresAt?.getTime()).toBe(exp * 1000);
     expect(r.sessionId).toBe('S-1');
+  });
+
+  it('leaves expiresAt unset when the token has no readable exp', async () => {
+    for (const accessToken of ['not-a-jwt', fakeJwt({ sub: 'x' }), fakeJwt({ exp: 'soon' })]) {
+      readMock.mockResolvedValue({ authRes: JSON.stringify({ accessToken }), sessionId: 'S-1' });
+      const r = await resolveAuth(readMock);
+      expect(r.token).toBe(accessToken);
+      expect(r).not.toHaveProperty('expiresAt');
+    }
   });
 
   it('throws NO_AUTH_CONFIGURED when disabled', async () => {

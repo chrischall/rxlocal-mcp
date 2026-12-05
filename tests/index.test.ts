@@ -8,7 +8,7 @@ import { registerPrescriptionTools } from '../src/tools/prescriptions.js';
 import { registerRefillTools } from '../src/tools/refills.js';
 import { registerMessageTools } from '../src/tools/messages.js';
 import { registerComposeTools } from '../src/tools/compose.js';
-import { createTestHarness, parseToolResult } from './helpers.js';
+import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
 import { stubClient } from './stub-client.js';
 
 const EXPECTED = [

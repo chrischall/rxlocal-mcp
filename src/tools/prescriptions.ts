@@ -10,12 +10,19 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import {
   UNTRUSTED_CONTENT_RULE,
   UNTRUSTED_DESCRIPTION_SUFFIX,
+  asArray,
+  briefFlat,
+  briefLine,
+  briefResult,
+  briefViewParam,
+  isBriefView,
+  isRecord,
   resolveView,
   untrustedResult,
 } from '@chrischall/mcp-utils';
 import type { Refill, RxLocalClient } from '../client.js';
-import { READ, asRecordArray, tidy } from './_shared.js';
-import { briefLine, briefResult, briefViewParam, flat, healthMeta, isoDay } from './_hints.js';
+import { READ, isoDay, tidy } from './_shared.js';
+import { healthMeta } from './_hints.js';
 
 const RX_VIEWS = ['compact', 'full', 'raw'] as const;
 const RX_NOTE = `The pharmacy writes unAvailableMessage (why a refill cannot be requested). ${UNTRUSTED_CONTENT_RULE}`;
@@ -62,7 +69,7 @@ export function runsOut(r: Refill): string | undefined {
  * stays a few words, not the pharmacy's sentence.
  */
 export function refillStatus(r: Refill): string {
-  const requested = flat(r.refillRequestStatus);
+  const requested = briefFlat(r.refillRequestStatus);
   if (requested !== undefined) return `refill ${requested.toLowerCase().slice(0, 30)}`;
   if (r.canRequestRefill === true) return r.requiresRenewal ? 'needs a prescriber renewal' : 'can request a refill';
   if (r.refillsRemaining === 0) return 'no refills left';
@@ -71,13 +78,17 @@ export function refillStatus(r: Refill): string {
 
 /** One prescription as a brief line: drug — runs out — refill status. */
 export function briefRefill(r: Refill): string {
-  return briefLine(flat(r.name) ?? flat(r.dispensedAs) ?? '(unnamed prescription)', runsOut(r), refillStatus(r));
+  return briefLine({
+    title: briefFlat(r.name) ?? briefFlat(r.dispensedAs) ?? '(unnamed prescription)',
+    date: runsOut(r),
+    status: refillStatus(r),
+  });
 }
 
 /** The prescription rows of a refill-list response (empty when absent). */
 export function refillRows(raw: unknown): Refill[] {
   const data = (raw as { data?: { refills?: unknown } } | undefined)?.data;
-  return asRecordArray(data?.refills) as Refill[];
+  return asArray(data?.refills).filter(isRecord) as Refill[];
 }
 
 export function registerPrescriptionTools(server: McpServer, client: RxLocalClient): void {
@@ -108,14 +119,13 @@ export function registerPrescriptionTools(server: McpServer, client: RxLocalClie
     async ({ view }) => {
       const ctx = await client.accountContext();
       const raw = await client.getRefills(ctx.groupOwnerID, ctx.userId);
-      if (view === 'brief') {
+      if (isBriefView(view)) {
         const rows = refillRows(raw)
           .map((r) => ({ r, out: runsOut(r) }))
           .sort((a, b) => (a.out ?? '9999').localeCompare(b.out ?? '9999'));
-        return briefResult(
-          rows.map(({ r }) => briefRefill(r)),
-          'Drug names and refill request statuses come from the pharmacy\'s records.',
-        );
+        return briefResult(rows.map(({ r }) => briefRefill(r)), {
+          whoWrote: 'Drug names and refill request statuses come from the pharmacy\'s records.',
+        });
       }
       const v = resolveView(view, RX_VIEWS);
       if (v === 'raw') return untrustedResult(raw, { note: RX_NOTE });

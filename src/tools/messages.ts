@@ -9,12 +9,21 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import {
   UNTRUSTED_CONTENT_RULE,
   UNTRUSTED_DESCRIPTION_SUFFIX,
+  asArray,
+  asRecord,
+  briefDate,
+  briefFlat,
+  briefLine,
+  briefResult,
+  briefViewParam,
+  isBriefView,
+  isRecord,
   resolveView,
   untrustedResult,
 } from '@chrischall/mcp-utils';
 import type { RxLocalClient } from '../client.js';
-import { READ, asRecord, asRecordArray, tidy } from './_shared.js';
-import { briefLine, briefResult, briefViewParam, flat, healthMeta, isoDay } from './_hints.js';
+import { READ, tidy } from './_shared.js';
+import { healthMeta } from './_hints.js';
 
 const MESSAGE_VIEWS = ['compact', 'full'] as const;
 
@@ -34,13 +43,13 @@ export function stripContactPii(value: unknown): unknown {
 
 /** The compact projection of one message. */
 export function projectMessage(m: Record<string, unknown>): Record<string, unknown> {
-  const to = asRecordArray(m.recipients)
+  const to = asArray(m.recipients).filter(isRecord)
     .map((r) => r.displayName)
     .filter((n): n is string => typeof n === 'string' && n !== '');
   return tidy({
     messageID: m.messageID,
     sentOn: m.sentOn,
-    from: asRecord(m.sender).displayName,
+    from: asRecord(m.sender)?.displayName,
     to: to.length > 0 ? to : undefined,
     body: m.body,
     type: m.type,
@@ -56,15 +65,15 @@ export function projectMessage(m: Record<string, unknown>): Record<string, unkno
  * carry only a `messageUserID`.
  */
 export function briefMessage(m: Record<string, unknown>): string {
-  const sender = asRecord(m.sender);
-  const name = flat(sender.displayName);
+  const sender = asRecord(m.sender) ?? {};
+  const name = briefFlat(sender.displayName);
   const status =
     sender.employeeID !== undefined && sender.employeeID !== null
       ? 'from the pharmacy'
       : sender.messageUserID !== undefined && sender.messageUserID !== null
         ? 'sent by you'
         : 'sender unknown';
-  return briefLine(name ? `Message from ${name}` : 'Message', isoDay(m.sentOn), status);
+  return briefLine({ title: name ? `Message from ${name}` : 'Message', date: briefDate(m.sentOn), status });
 }
 
 export function registerMessageTools(server: McpServer, client: RxLocalClient): void {
@@ -93,14 +102,15 @@ export function registerMessageTools(server: McpServer, client: RxLocalClient): 
     async ({ limit, view }) => {
       const ctx = await client.accountContext();
       const raw = await client.syncMessages(ctx);
-      const rows = asRecordArray(raw.data?.messagesToAddUpdate)
+      const rows = asArray(raw.data?.messagesToAddUpdate).filter(isRecord)
         .slice()
         .sort((a, b) => String(b.sentOn ?? '').localeCompare(String(a.sentOn ?? '')));
       const shown = rows.slice(0, limit);
-      if (view === 'brief') {
-        const lines = shown.map(briefMessage);
-        if (shown.length > 0 && shown.length < rows.length) lines.push(`-- ${shown.length} of ${rows.length} shown`);
-        return briefResult(lines, 'Sender names are written by the pharmacy.');
+      if (isBriefView(view)) {
+        return briefResult(shown.map(briefMessage), {
+          total: rows.length,
+          whoWrote: 'Sender names are written by the pharmacy.',
+        });
       }
       const full = resolveView(view, MESSAGE_VIEWS) === 'full';
       return untrustedResult(

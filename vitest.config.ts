@@ -1,9 +1,3 @@
-import { defineConfig } from 'vitest/config';
+import { defineFleetConfig } from '@chrischall/mcp-utils/test/vitest';
 
-export default defineConfig({
-  test: {
-    include: ['tests/**/*.test.ts'],
-    exclude: ['**/.claude/**', '**/dist/**', '**/node_modules/**'],
-    coverage: { provider: 'v8', reportsDirectory: 'coverage' },
-  },
-});
+export default defineFleetConfig({ include: ['tests/**/*.test.ts'] });
