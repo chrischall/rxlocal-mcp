@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.2](https://github.com/chrischall/rxlocal-mcp/compare/v0.3.1...v0.3.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#22](https://github.com/chrischall/rxlocal-mcp/issues/22)) ([e46cb74](https://github.com/chrischall/rxlocal-mcp/commit/e46cb74867aef68060790ca855745a7f2ef1139b))
+* **deps:** bump the production-dependencies group with 2 updates ([#16](https://github.com/chrischall/rxlocal-mcp/issues/16)) ([726917d](https://github.com/chrischall/rxlocal-mcp/commit/726917dab53bcd72595753c2e53410cb7928762a))
+* **deps:** bump the production-dependencies group with 2 updates ([#23](https://github.com/chrischall/rxlocal-mcp/issues/23)) ([e313c6f](https://github.com/chrischall/rxlocal-mcp/commit/e313c6fafe2144f3cf6867532b96d8611883d02a))
+* **deps:** bump the production-dependencies group with 3 updates ([#14](https://github.com/chrischall/rxlocal-mcp/issues/14)) ([d6eaccc](https://github.com/chrischall/rxlocal-mcp/commit/d6eaccc201a670bfa1ee4f84a5120b1d9ce0b307))
+* **deps:** bump the security group across 1 directory with 2 updates ([e6826e5](https://github.com/chrischall/rxlocal-mcp/commit/e6826e5185d16e13c8bcd452d21ff0c50d04b119))
+
 ## [0.3.1](https://github.com/chrischall/rxlocal-mcp/compare/v0.3.0...v0.3.1) (2026-11-04)
 
 
