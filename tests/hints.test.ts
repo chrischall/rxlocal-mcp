@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import {
   createTestHarness,
+  expectCanonicalReadContract,
   expectMintHintContract,
   mintHintReport,
   textOf,
@@ -55,14 +56,19 @@ describe('_meta.mint on tools/list', () => {
     ]);
   });
 
-  it('every canonical read accepts view: brief and names no subject or range', async () => {
-    for (const t of (await served()).filter((x) => (x._meta?.mint as { canonical?: boolean } | undefined)?.canonical)) {
-      const props = (t.inputSchema as { properties?: Record<string, { enum?: unknown[] }> }).properties;
-      expect(props?.view?.enum, t.name).toContain('brief');
-      // One account holder, no listable set of subjects; neither read takes a range.
-      expect(t._meta!.mint, t.name).not.toHaveProperty('subject');
-      expect(t._meta!.mint, t.name).not.toHaveProperty('when');
-    }
+  it('records whether each canonical read is ranged or standing', async () => {
+    const tools = await served();
+    expectCanonicalReadContract(tools, {
+      // Each prescription has a day its last fill runs out, so "due this week" is a range.
+      rxlocal_list_prescriptions: 'ranged',
+      // "What's new" means the latest messages, whatever the window: no range.
+      rxlocal_list_messages: 'standing',
+    });
+    expect(tools.find((t) => t.name === 'rxlocal_list_prescriptions')?._meta?.mint).toMatchObject({
+      when: { start: 'start', end: 'end' },
+    });
+    // One account holder, no listable set of subjects.
+    for (const t of tools) expect(t._meta?.mint ?? {}, t.name).not.toHaveProperty('subject');
   });
 });
 
@@ -197,5 +203,99 @@ describe('view: brief on the canonical reads', () => {
     const text = textOf(await h.callTool('rxlocal_list_prescriptions', {}));
     await h.close();
     expect(JSON.parse(text)).toMatchObject({ untrusted_content: true, count: 3 });
+  });
+});
+
+describe('rxlocal_list_prescriptions over a date range (the run-out day)', () => {
+  const row = (name: string, dateFilled?: string) => ({ name, dateFilled, daysSupply: 10, canRequestRefill: true });
+  // Run out on 2026-11-11, -12, -15, -18 and -19, and one with no fill date.
+  const FILLS = {
+    data: {
+      refills: [
+        row('After', '2026-11-09T00:00:00'),
+        row('Undated'),
+        row('Last day', '2026-11-08T00:00:00'),
+        row('Middle', '2026-11-05T00:00:00'),
+        row('First day', '2026-11-02T00:00:00'),
+        row('Before', '2026-11-01T00:00:00'),
+      ],
+    },
+  };
+  const BEFORE = 'Before — 2026-11-11 — can request a refill';
+  const FIRST = 'First day — 2026-11-12 — can request a refill';
+  const MIDDLE = 'Middle — 2026-11-15 — can request a refill';
+  const LAST = 'Last day — 2026-11-18 — can request a refill';
+  const AFTER = 'After — 2026-11-19 — can request a refill';
+  const UNDATED = 'Undated — no date — can request a refill';
+  const BEFORE_NOTE = '-- 1 ran out before 2026-11-12, not shown';
+  const UNDATED_NOTE = '-- 1 with no run-out date, not shown';
+
+  async function call(args: Record<string, unknown>, refills: unknown = FILLS): Promise<CallToolResult> {
+    const h = await harness(stubClient({ getRefills: async () => structuredClone(refills) }));
+    try {
+      return await h.callTool('rxlocal_list_prescriptions', args);
+    } finally {
+      await h.close();
+    }
+  }
+  async function brief(args: Record<string, unknown>, refills?: unknown): Promise<string[]> {
+    const lines = briefData(await call({ view: 'brief', ...args }, refills), RX_WHO);
+    return expectBrief(lines, lines.length);
+  }
+
+  it('keeps both inclusive ends, and counts what already ran out and what has no date', async () => {
+    expect(await brief({ start: '2026-11-12', end: '2026-11-18' })).toEqual([
+      BEFORE_NOTE, UNDATED_NOTE, FIRST, MIDDLE, LAST,
+    ]);
+  });
+
+  it('either end may be left open', async () => {
+    expect(await brief({ start: '2026-11-12' })).toEqual([BEFORE_NOTE, UNDATED_NOTE, FIRST, MIDDLE, LAST, AFTER]);
+    expect(await brief({ end: '2026-11-18' })).toEqual([UNDATED_NOTE, BEFORE, FIRST, MIDDLE, LAST]);
+  });
+
+  it('a range with nothing in it still says what it left out', async () => {
+    expect(await brief({ start: '2026-11-13', end: '2026-11-14' })).toEqual([
+      '-- 2 ran out before 2026-11-13, not shown', UNDATED_NOTE, '-- none',
+    ]);
+  });
+
+  it('adds no note when only a later run-out was left out', async () => {
+    const refills = { data: { refills: [row('First day', '2026-11-02'), row('After', '2026-11-09')] } };
+    expect(await brief({ start: '2026-11-12', end: '2026-11-12' }, refills)).toEqual([FIRST]);
+  });
+
+  it('no dates lists everything with no note, as before', async () => {
+    expect(await brief({})).toEqual([BEFORE, FIRST, MIDDLE, LAST, AFTER, UNDATED]);
+  });
+
+  it('narrows compact and full the same way, with the left-out counts as fields', async () => {
+    for (const view of ['compact', 'full']) {
+      const out = JSON.parse(textOf(await call({ view, start: '2026-11-12', end: '2026-11-18' })));
+      expect(out, view).toMatchObject({ count: 3, ranOutBeforeStart: 1, withoutRunOutDate: 1 });
+      expect(out.prescriptions.map((p: { name: string }) => p.name), view).toEqual(['Last day', 'Middle', 'First day']);
+    }
+    const all = JSON.parse(textOf(await call({})));
+    expect(all.count).toBe(6);
+    expect(all).not.toHaveProperty('ranOutBeforeStart');
+    expect(all).not.toHaveProperty('withoutRunOutDate');
+  });
+
+  it('raw stays the whole response', async () => {
+    expect(textOf(await call({ view: 'raw', start: '2026-11-12', end: '2026-11-12' }))).toContain('After');
+  });
+
+  it('refuses a malformed day, and an end before the start, without reading the portal', async () => {
+    const getRefills = vi.fn(async () => structuredClone(FILLS));
+    const h = await harness(stubClient({ getRefills }));
+    const bad = await h.callTool('rxlocal_list_prescriptions', { view: 'brief', start: '11/12/2026' });
+    const reversed = await h.callTool('rxlocal_list_prescriptions', {
+      view: 'brief', start: '2026-11-18', end: '2026-11-12',
+    });
+    await h.close();
+    expect(bad.isError).toBe(true);
+    expect(reversed.isError).toBe(true);
+    expect(textOf(reversed)).toMatch(/end .*before start/);
+    expect(getRefills).not.toHaveBeenCalled();
   });
 });

@@ -103,13 +103,16 @@ pharmacy-written. A line starting `-- ` is a note: `-- none` when empty,
 
 - **what's due:** a prescription's line is the drug, the day the last fill runs
   out (fill date + days supply) and its refill status (can request a refill,
-  needs a prescriber renewal, no refills left, …), soonest first.
+  needs a prescriber renewal, no refills left, …), soonest first. `start` and
+  `end` (optional, inclusive `YYYY-MM-DD`) keep only the fills that run out in
+  that range; notes count what the range hides: `-- N ran out before <start>,
+  not shown` and `-- N with no run-out date, not shown`.
 - **what's new:** a message's line is the sender, the day, and whether it came
   from the pharmacy or from you. The pharmacy-written body is never in a brief
-  line.
+  line. It takes no range: it is always the latest messages.
 
-Neither read takes a subject or a range: one signed-in account holder, nothing
-to fan out over. A compound ask ("anything due at the pharmacy, and any new
+Neither read takes a subject: one signed-in account holder, nothing to fan out
+over. A compound ask ("anything due at the pharmacy, and any new
 messages from my doctors?") is one `whats-due` call plus one `whats-new` call,
 merged with the other health-group sources.
 
