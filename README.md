@@ -12,7 +12,7 @@ This project was developed and is maintained by AI. Use at your own discretion.
 
 | Tool | Returns |
 |---|---|
-| `rxlocal_list_prescriptions` | Prescriptions on file: drug, Rx number, rxID, pharmacy, last fill, refills remaining, days supply, expiration, prescriber, and whether a refill can be requested now (`canRequestRefill`) or needs a renewal (`requiresRenewal`). `view: full` adds NDC, imprint and ids; `view: raw` is the whole response. |
+| `rxlocal_list_prescriptions` | Prescriptions on file: drug, Rx number, rxID, pharmacy, last fill, refills remaining, days supply, expiration, prescriber, and whether a refill can be requested now (`canRequestRefill`) or needs a renewal (`requiresRenewal`). `start` / `end` (optional, inclusive `YYYY-MM-DD`) keep only those whose last fill runs out in that range, counting the ones that ran out earlier or have no run-out day. `view: full` adds NDC, imprint and ids; `view: raw` is the whole response. |
 | `rxlocal_get_refill_options` | What a refill request can choose at a pharmacy location: pickup / delivery / mail, pickup times, the pickup calendar, the pharmacy's address, phone and hours, and its refill disclaimers. Your own addresses and phone are only in `view: full`/`raw`. |
 | `rxlocal_list_messages` | Recent secure messages with the pharmacy, newest first. Never marks anything read; recipient email/phone are always removed. |
 | `rxlocal_profile` | Account holder's name, email, phone, account type, patient + user IDs |

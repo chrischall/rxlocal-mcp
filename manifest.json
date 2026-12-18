@@ -84,7 +84,7 @@
     },
     {
       "name": "rxlocal_list_prescriptions",
-      "description": "Prescriptions on file: drug, Rx number, refills remaining, days supply, expiration, prescriber, and whether a refill can be requested"
+      "description": "Prescriptions on file: drug, Rx number, refills remaining, days supply, expiration, prescriber, and whether a refill can be requested; optionally only those running out in a date range"
     },
     {
       "name": "rxlocal_get_refill_options",

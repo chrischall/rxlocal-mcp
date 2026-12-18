@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
 import {
+  McpToolError,
   UNTRUSTED_CONTENT_RULE,
   UNTRUSTED_DESCRIPTION_SUFFIX,
   asArray,
@@ -15,6 +16,8 @@ import {
   briefLine,
   briefResult,
   briefViewParam,
+  briefWindowParams,
+  inBriefWindow,
   isBriefView,
   isRecord,
   resolveView,
@@ -91,7 +94,29 @@ export function refillRows(raw: unknown): Refill[] {
   return asArray(data?.refills).filter(isRecord) as Refill[];
 }
 
+/**
+ * The prescriptions whose last fill runs out in an inclusive range of days (an
+ * omitted end is open), judged on {@link runsOut}, the day a brief line prints.
+ * The portal's refill list takes no dates and is one unpaged response, so this
+ * narrows the whole list. What a range hides that may still matter is counted:
+ * fills that ran out before it, and rows with no run-out day at all.
+ */
+export function refillsInRange(
+  rows: Refill[],
+  start?: string,
+  end?: string,
+): { rows: Refill[]; ranOutBefore: number; undated: number } {
+  const days = rows.map(runsOut);
+  const ranged = start !== undefined || end !== undefined;
+  return {
+    rows: rows.filter((_, i) => inBriefWindow(days[i], start, end)),
+    ranOutBefore: start === undefined ? 0 : days.filter((d) => d !== undefined && d < start).length,
+    undated: ranged ? days.filter((d) => d === undefined).length : 0,
+  };
+}
+
 export function registerPrescriptionTools(server: McpServer, client: RxLocalClient): void {
+  const window = briefWindowParams();
   server.registerTool(
     'rxlocal_list_prescriptions',
     {
@@ -102,36 +127,58 @@ export function registerPrescriptionTools(server: McpServer, client: RxLocalClie
         '(requiresRenewal). The rxID is what rxlocal_request_refill takes. Compact by default; ' +
         "view:'full' returns every field per prescription (NDC, imprint, ids), view:'raw' the whole " +
         'portal response, view:\'brief\' one line per prescription (drug, run-out day, refill status). ' +
+        'start and end (both optional, inclusive) keep only the prescriptions whose last fill runs out in ' +
+        'that range, and count those that ran out before it or have no run-out day. ' +
         'Changes nothing. ' +
         UNTRUSTED_DESCRIPTION_SUFFIX,
       annotations: READ,
       _meta: healthMeta('whats-due', {
         canonical: true,
+        when: { start: 'start', end: 'end' },
         aliases: ['prescriptions', 'refills', 'meds', 'medications', 'pharmacy', 'pills', 'running out'],
       }),
       inputSchema: z.object({
+        start: window.start.describe(
+          'First run-out day to list (fill date + days supply), YYYY-MM-DD, inclusive. Omit for no lower bound. Ignored by raw.',
+        ),
+        end: window.end.describe(
+          'Last run-out day to list (fill date + days supply), YYYY-MM-DD, inclusive. Omit for no upper bound. Ignored by raw.',
+        ),
         view: briefViewParam(
           RX_VIEWS,
           'A brief line is the drug, the day the last fill runs out (fill date + days supply), and its refill status; soonest first.',
         ),
       }),
     },
-    async ({ view }) => {
+    async ({ start, end, view }) => {
+      if (start !== undefined && end !== undefined && end < start) {
+        throw new McpToolError('end is before start.', { hint: 'Both are inclusive YYYY-MM-DD days.' });
+      }
       const ctx = await client.accountContext();
       const raw = await client.getRefills(ctx.groupOwnerID, ctx.userId);
       if (isBriefView(view)) {
-        const rows = refillRows(raw)
+        const { rows: kept, ranOutBefore, undated } = refillsInRange(refillRows(raw), start, end);
+        const rows = kept
           .map((r) => ({ r, out: runsOut(r) }))
           .sort((a, b) => (a.out ?? '9999').localeCompare(b.out ?? '9999'));
         return briefResult(rows.map(({ r }) => briefRefill(r)), {
+          header: [
+            ...(ranOutBefore > 0 ? [`${ranOutBefore} ran out before ${start}, not shown`] : []),
+            ...(undated > 0 ? [`${undated} with no run-out date, not shown`] : []),
+          ],
           whoWrote: 'Drug names and refill request statuses come from the pharmacy\'s records.',
         });
       }
       const v = resolveView(view, RX_VIEWS);
       if (v === 'raw') return untrustedResult(raw, { note: RX_NOTE });
-      const rows = refillRows(raw);
+      const { rows, ranOutBefore, undated } = refillsInRange(refillRows(raw), start, end);
       return untrustedResult(
-        { count: rows.length, prescriptions: v === 'full' ? rows : rows.map(projectRefill) },
+        {
+          count: rows.length,
+          ...(ranOutBefore > 0 ? { ranOutBeforeStart: ranOutBefore } : {}),
+          ...(undated > 0 ? { withoutRunOutDate: undated } : {}),
+          prescriptions: v === 'full' ? rows : rows.map(projectRefill),
+        },
         { note: RX_NOTE },
       );
     },
