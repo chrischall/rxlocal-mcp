@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/chrischall/rxlocal-mcp/compare/v0.4.0...v0.4.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#27](https://github.com/chrischall/rxlocal-mcp/issues/27)) ([5193349](https://github.com/chrischall/rxlocal-mcp/commit/519334928bfaff37cf466486d058dc4d9f640033))
+* **deps:** bump the MCP SDK to 2.6.0 ([#29](https://github.com/chrischall/rxlocal-mcp/issues/29)) ([18fec8d](https://github.com/chrischall/rxlocal-mcp/commit/18fec8d998015b77231e636b491038408d2204c4))
+
 ## [0.4.0](https://github.com/chrischall/rxlocal-mcp/compare/v0.3.1...v0.4.0) (2026-12-18)
 
 
