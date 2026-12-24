@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/chrischall/rxlocal-mcp/compare/v0.4.1...v0.4.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** bump @fetchproxy/server from 3.9.0 to 3.10.0 in the production-dependencies group ([#31](https://github.com/chrischall/rxlocal-mcp/issues/31)) ([30d61d3](https://github.com/chrischall/rxlocal-mcp/commit/30d61d3c2014eb89d5ed2dd010471726761d4cbd))
+
 ## [0.4.1](https://github.com/chrischall/rxlocal-mcp/compare/v0.4.0...v0.4.1) (2026-12-23)
 
 
